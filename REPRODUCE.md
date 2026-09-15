@@ -24,6 +24,20 @@ Rscript experiments/feasible_vs_oracle_s3.R
 
 These are the scripts needed for the main PMM-SLS bridge claims. They are seeded, but exact byte identity can vary across R and BLAS versions.
 
+## 2b. Revision Monte Carlo Scripts (main-text Tables 2-7, Supplement S7-S13)
+
+```sh
+cd experiments/revision_2026-09
+Rscript e1_gmm3_competitor.R
+Rscript e2_feasible_sweep.R
+Rscript e3_m6_shrinkage_selection.R
+Rscript e4_real_data.R
+Rscript e5_forge_calibrated.R
+python3 make_tables.py
+```
+
+`make_tables.py` reads the CSVs in this directory and writes one file per table body into `tables_tex/` (not committed), matching the tables pasted into the manuscript and supplement. `common.R` seeds every bootstrap SE with `seed = 1`; RE values are deterministic, bootstrap SEs may drift in the last digit across R/BLAS versions.
+
 ## 3. Figure Regeneration
 
 ```sh
