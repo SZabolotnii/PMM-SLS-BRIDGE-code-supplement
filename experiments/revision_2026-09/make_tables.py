@@ -79,19 +79,37 @@ E2 = defaultdict(dict)
 for r in e2: E2[r["err"]][r["n"]] = r
 LAWS2 = ["gamma1", "gamma2", "gamma4", "gamma8", "lnorm05", "unif", "beta22", "t10", "t7", "t5", "gauss"]
 
+# t_5 has no sixth moment, so it has no population gamma_6 and no population 1/g_3.
+# The sweep script still writes a number in those columns (it evaluates the finite
+# formula on a truncated sixth moment); printing it would contradict the text, which
+# says the constant does not exist. Print an em dash and let the caption say why.
+NO_G6 = {"t5"}
+
+def g6(a, law, fmt):
+    return "---" if law in NO_G6 else fmt(a)
+
+
+def g6_pair(a, law):
+    """`gamma_6` and `1/g_3` as they appear in the S8-S9 law header."""
+    if law in NO_G6:
+        return r"\infty", r"$1/g_3$ undefined"
+    return f"{float(a['gamma6']):.1f}", f"$1/g_3={f2(a['inv_g3'])}$"
+
 def e2_main():
     out = []
     for law in LAWS2:
         d = E2[law]; a = d["50"]
         cells = " & ".join(rese(d[n]["RE_pmm3"], d[n]["se_pmm3"]) for n in ["50", "200", "1000", "2000"])
-        out.append(f"{LAW[law]} & {f2(a['inv_g2'])} & {rese(d['2000']['RE_pmm2'], d['2000']['se_pmm2'])} & {f2(a['inv_g3'])} & {cells} & {float(d['200']['sd_g6hat']):.0f} \\\\")
+        inv_g3 = g6(a["inv_g3"], law, f2)
+        out.append(f"{LAW[law]} & {f2(a['inv_g2'])} & {rese(d['2000']['RE_pmm2'], d['2000']['se_pmm2'])} & {inv_g3} & {cells} & {float(d['200']['sd_g6hat']):.0f} \\\\")
     return out
 
 def e2_full():
     out = []
     for law in LAWS2:
         d = E2[law]; a = d["50"]
-        out.append(f"\\multicolumn{{6}}{{@{{}}l}}{{{LAW[law]} ($\\gamma_3={f2(a['gamma3'])}$, $\\gamma_4={f2(a['gamma4'])}$, $\\gamma_6={float(a['gamma6']):.1f}$; $1/g_2={f2(a['inv_g2'])}$, $1/g_3={f2(a['inv_g3'])}$)}}\\\\")
+        g6_txt, inv_g3 = g6_pair(a, law)
+        out.append(f"\\multicolumn{{6}}{{@{{}}l}}{{{LAW[law]} ($\\gamma_3={f2(a['gamma3'])}$, $\\gamma_4={f2(a['gamma4'])}$, $\\gamma_6={g6_txt}$; $1/g_2={f2(a['inv_g2'])}$, {inv_g3})}}\\\\")
         for n in ["50", "100", "200", "500", "1000", "2000"]:
             r = d[n]
             out.append(f" & {n} & {rese(r['RE_pmm2'], r['se_pmm2'])} & {f2(r['RE_pmm2_estem'])} & {rese(r['RE_pmm3'], r['se_pmm3'])} & {float(r['sd_g6hat']):.1f} \\\\")
