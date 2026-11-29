@@ -1,0 +1,19 @@
+cff-version: 1.2.0
+message: "If you use this code supplement, please cite the paper."
+title: "Code supplement: Second-Order Least Squares as a Special Case of the Polynomial Maximization Method"
+authors:
+  - family-names: Zabolotnii
+    given-names: Serhii V.
+    orcid: "https://orcid.org/0000-0003-0242-2234"
+    affiliation: "Cherkasy State Business College, Cherkasy, Ukraine"
+version: "1.0.0"
+date-released: "2026-11-29"
+license: MIT
+repository-code: "https://github.com/SZabolotnii/PMM-SLS-BRIDGE-code-supplement"
+url: "https://github.com/SZabolotnii/PMM-SLS-BRIDGE-code-supplement"
+keywords:
+  - polynomial maximization method
+  - second-order least squares
+  - non-Gaussian regression
+  - Monte Carlo
+  - Lean 4
