@@ -82,5 +82,10 @@ for (nm in names(dists)){
       inv_g2=1/s2$g, inv_g3=1/s3$g, newton_capped=cap, newton_fallback=fb, M=M))
   }
 }
-write.csv(out, "raw/tmp/asym_s3_mc_results.csv", row.names = FALSE)
-cat("\nwrote raw/tmp/asym_s3_mc_results.csv\n")
+# Default destination is the committed snapshot next to this script (run from the repository
+# root), as for the other scripts; set OUT to write elsewhere. Until 2026-11-26 this wrote to
+# raw/tmp/ without creating it (AISM round-2 report, minor 5).
+dest <- Sys.getenv("OUT", unset = "experiments/asym_s3_mc_results.csv")
+dir.create(dirname(dest), recursive = TRUE, showWarnings = FALSE)
+write.csv(out, dest, row.names = FALSE)
+cat("\nwrote", dest, "\n")

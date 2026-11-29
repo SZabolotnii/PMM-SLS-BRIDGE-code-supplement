@@ -39,6 +39,23 @@ E1 = defaultdict(dict)
 for r in e1:
     E1[(r["err"], r["n"])][r["est"]] = r
 
+# Population constants are printed from their closed forms, not from the 4e6-draw auxiliary
+# sample the experiment scripts store in their CSVs (round-2 revision, Reviewer 1 minor 1:
+# Exp gamma_6 116.7 vs 120, t_7 1/g_3 1.05 vs 26/25). Source: ../revision_2026-11/analytic_constants.py.
+AN = {}
+with open(os.path.join(ROOT, "..", "revision_2026-11", "analytic_constants.csv")) as f:
+    for r in csv.DictReader(f): AN[r["err"]] = r
+
+def exact(row, law):
+    """Overwrite the sample-estimated constants of a result row by the exact ones."""
+    for k in ("gamma3", "gamma4", "gamma6", "inv_g2", "inv_g3"):
+        if k in row and AN[law][k] != "":
+            row[k] = AN[law][k]
+    return row
+
+for (err, n), ests in E1.items():
+    for r in ests.values(): exact(r, err)
+
 def e1_asym():
     out = []
     for err in ["chisq3", "gamma2"]:
@@ -76,7 +93,7 @@ write("E1_ASYM.tex", e1_asym()); write("E1_SYM.tex", e1_sym()); write("S_E1_FULL
 # ---------------- E2 (main Table 4, Supplement S8-S9) ----------------
 e2 = rd("e2_feasible_sweep.csv")
 E2 = defaultdict(dict)
-for r in e2: E2[r["err"]][r["n"]] = r
+for r in e2: E2[r["err"]][r["n"]] = exact(r, r["err"])
 LAWS2 = ["gamma1", "gamma2", "gamma4", "gamma8", "lnorm05", "unif", "beta22", "t10", "t7", "t5", "gauss"]
 
 # t_5 has no sixth moment, so it has no population gamma_6 and no population 1/g_3.
@@ -123,25 +140,44 @@ e3 = rd("e3_m6_shrinkage_selection.csv")
 E3 = defaultdict(dict)
 for r in e3: E3[(r["err"], r["n"])][r["est"]] = r
 
+# p3 of the pretest on the same M = 1000 replications as the MSE (round-2 revision, Reviewer 1
+# Comment 7), recorded by ../revision_2026-11/e3b_shrink_diagnostics.R; E3's own frac_select_S3
+# came from a separate 300-replication pass.
+E3S = {}
+with open(os.path.join(ROOT, "..", "revision_2026-11", "e3b_select.csv")) as f:
+    for r in csv.DictReader(f): E3S[(r["err"], r["n"])] = r
+
 def e3_main():
     out = []
     for err in ["chisq3", "gamma2", "unif", "gauss"]:
         out.append(f"\\multicolumn{{8}}{{@{{}}l}}{{{LAW[err]}}}\\\\")
         for n in NS1:
-            c = E3[(err, n)]
+            c = E3[(err, n)]; s = E3S[(err, n)]
+            assert f2(s["RE_select"]) == f2(c["pmm_select"]["RE"]) and int(float(s["M_sel"])) == 1000
             g = lambda k: rese(c[k]["RE"], c[k]["se_RE"])
-            out.append(f" & {n} & {g('pmm2')} & {g('pmm3')} & {g('pmm3_oracle_h')} & {g('pmm3_ridge_m6')} & {g('pmm_select')} & {f3(c['ols']['frac_select_S3'])} \\\\")
+            out.append(f" & {n} & {g('pmm2')} & {g('pmm3')} & {g('pmm3_oracle_h')} & {g('pmm3_ridge_m6')} & {g('pmm_select')} & {f3(s['p3'])} \\\\")
         if err != "gauss": out.append(r"\midrule")
     return out
+
+# E3b (round-2 revision, Reviewer 1 Comment 9): diagnostics of the kappa6 shrinkage and its guarded
+# version; replays E3 on the same seeds (../revision_2026-11/e3b_shrink_diagnostics.R)
+E3B = defaultdict(dict)
+with open(os.path.join(ROOT, "..", "revision_2026-11", "e3b_shrink_diagnostics.csv")) as f:
+    for r in csv.DictReader(f): E3B[(r["err"], r["n"])][r["est"]] = r
 
 def e3_full():
     out = []
     for err in ["chisq3", "gamma2", "unif", "gauss"]:
         out.append(LAW[err])
         for n in NS1:
-            c = E3[(err, n)]
+            c = E3[(err, n)]; d = E3B[(err, n)]
             g = lambda k: rese(c[k]["RE"], c[k]["se_RE"])
-            out.append(f" & {n} & {g('pmm3')} & {g('pmm3_oracle_h')} & {g('pmm3_ridge_scalar')} & {g('pmm3_ridge_m6')} & {g('pmm3_shrink_m6')} & {float(c['ols']['sd_g6hat']):.1f} \\\\")
+            raw, safe = d["d_shrink"], d["d_shrink_safe"]
+            assert raw["same_as_E3"] == "TRUE" and f2(raw["RE"]) == f2(c["pmm3_shrink_m6"]["RE"])
+            out.append(f" & {n} & {g('pmm3')} & {g('pmm3_oracle_h')} & {g('pmm3_ridge_scalar')} & {g('pmm3_ridge_m6')}"
+                       f" & {rese(raw['RE'], raw['se_RE'])} & {int(float(raw['n_nonPD']))} & {int(float(raw['n_notconv']))}"
+                       f" & {rese(safe['RE'], safe['se_RE'])} & {int(float(safe['n_notconv']))}"
+                       f" & {float(c['ols']['sd_g6hat']):.1f} \\\\")
         if err != "gauss": out.append(r"\midrule")
     return out
 
@@ -153,14 +189,21 @@ c4 = defaultdict(dict)
 for r in rd("e4_real_data_calibrated.csv"): c4[r["dataset"]][r["n"]] = r
 
 def e4():
-    out = []
-    for ds, nd, d in [("cars", "50", 2), ("faithful", "272", 4)]:
-        s = s4[ds]; a = c4[ds][nd]; b = c4[ds]["1000"]
-        out.append(f"% {ds}: gamma3,gamma4 = {float(s['gamma3']):.2f}, {float(s['gamma4']):.2f}; BP p = {float(s['bp_p']):.2f}; 1/g2,1/g3 = {f2(s['inv_g2'])}, {f2(s['inv_g3'])}")
-        for k, lab in [("ols", "OLS"), ("pmm2", "PMM$_2$"), ("pmm3", "PMM$_3$"), ("sls", "SLS")]:
-            out.append(f"% slope {lab}: {rese(s[k], s['se_' + k], d)}")
-        for k, lab in [("pmm2", "PMM$_2$"), ("sls", "SLS"), ("pmm3", "PMM$_3$")]:
-            out.append(f"% calibrated RE {lab}: {f2(a['RE.' + k])} / {f2(b['RE.' + k])}  (SE {a['se.' + k]} / {b['se.' + k]})")
+    """Rows of main-text Table 6 (datasets in columns), as typeset. Until the round-2 revision
+    this wrote comment lines only, so verify_tables.py checked none of its numbers."""
+    D = [("cars", "50", 2), ("faithful", "272", 4)]
+    S = {ds: s4[ds] for ds, _, _ in D}
+    A = {ds: (c4[ds][nd], c4[ds]["1000"]) for ds, nd, _ in D}
+    m = lambda x: f"${float(x):.2f}$"
+    out = [
+        r"residual $\hat\gamma_3$, $\hat\gamma_4$ & " + " & ".join(f"{m(S[ds]['gamma3'])}, {m(S[ds]['gamma4'])}" for ds, _, _ in D) + r"\\",
+        r"Breusch--Pagan $p$ & " + " & ".join(m(S[ds]["bp_p"]) for ds, _, _ in D) + r"\\",
+        r"estimated $1/\hat g_2$, $1/\hat g_3$ & " + " & ".join(f"{m(S[ds]['inv_g2'])}, {m(S[ds]['inv_g3'])}" for ds, _, _ in D) + r"\\",
+    ]
+    for k, lab in [("ols", "OLS"), ("pmm2", "PMM$_2$"), ("pmm3", "PMM$_3$"), ("sls", "SLS")]:
+        out.append(f"slope, {lab} (SE) & " + " & ".join(rese(S[ds][k], S[ds]["se_" + k], d) for ds, _, d in D) + r"\\")
+    for k, lab in [("pmm2", r"PMM$_2$: $n_{\text{data}}$ / $1000$"), ("sls", "SLS"), ("pmm3", "PMM$_3$")]:
+        out.append(rf"calibrated $\RE$, {lab} & " + " & ".join(f"{m(A[ds][0]['RE.' + k])} / {m(A[ds][1]['RE.' + k])}" for ds, _, _ in D) + r"\\")
     mx = max(float(r[k]) for r in rd("e4_real_data_calibrated.csv") for k in r if k.startswith("se."))
     out.append(f"% max calibrated-RE bootstrap SE: {mx}")
     return out

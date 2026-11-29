@@ -1,43 +1,36 @@
 #!/usr/bin/env Rscript
-# Figures for the PMM-SLS paper. Self-contained: the pilot Monte-Carlo summaries
-# (manuscript Tables tab:h1, tab:h2, tab:gauss; M=500) are embedded below, so the
-# figures regenerate with no external data file. Output PDFs go to this script's
-# own directory.  Re-run:  Rscript figures/make_figures.R
+# Figures for the PMM-SLS paper, drawn from the CSVs of the scripts that generate Supplement
+# Tables S2, S5 and S6 (round-2 revision, AISM-D-26-00101R1, Reviewer 1 minor 6; until then the
+# summaries were typed into this file):
+#   experiments/h1_table_results.csv      <- experiments/h1_table.R         (Table S2, M = 4000)
+#   experiments/pilot_pmm_sls_results.csv <- experiments/pilot_pmm_sls.R    (Tables S5-S6, M = 500)
+# Run from the repository root:  Rscript figures/make_figures.R
+# Output PDFs go to this script's own directory.
 
 # ---- output dir = this script's directory (fallback: figures/) ----
 .args <- commandArgs(trailingOnly = FALSE)
 .sf <- sub("^--file=", "", .args[grep("^--file=", .args)])
 od <- if (length(.sf)) dirname(normalizePath(.sf)) else "figures"
 dir.create(od, showWarnings = FALSE, recursive = TRUE)
+ex <- file.path(dirname(od), "experiments")
 
-# ---- pilot summaries (from the manuscript tables) ----
+# ---- pilot summaries, read from the generators' CSVs ----
 mk <- function(est, err, n, RE, cor = NA, th = NA)
   data.frame(est = est, err = err, n = n, RE_vs_OLS = RE,
              cor_p2_sls = cor, RE_theory = th)
-d <- rbind(
-  # H1 chi^2(3): OLS/PMM2/SLS/GMM; per-dataset cor on SLS; design-invariant 1/g2 = 1.80
-  mk("ols", "chisq3", c(100,200,500,1000), c(1,1,1,1)),
-  mk("pmm2","chisq3", c(100,200,500,1000), c(1.871,1.884,1.871,1.828), th = 1.80),
-  mk("sls", "chisq3", c(100,200,500,1000), c(1.859,1.875,1.864,1.824),
-     cor = c(0.9959,0.9984,0.9994,0.9997), th = 1.80),
-  mk("gmm", "chisq3", c(100,200,500,1000), c(1.812,1.859,1.871,1.831)),
-  # H1 Gamma(2,1): 1/g2 = 1.667
-  mk("ols", "gamma2", c(100,200,500,1000), c(1,1,1,1)),
-  mk("pmm2","gamma2", c(100,200,500,1000), c(1.708,1.735,1.726,1.684), th = 1.667),
-  mk("sls", "gamma2", c(100,200,500,1000), c(1.697,1.725,1.719,1.683),
-     cor = c(0.9967,0.9985,0.9995,0.9997), th = 1.667),
-  mk("gmm", "gamma2", c(100,200,500,1000), c(1.669,1.727,1.744,1.693)),
-  # H2 Uniform (symmetric platykurtic): OLS/SLS/GMM/PMM3
-  mk("ols", "unif", c(50,100,200,500), c(1,1,1,1)),
-  mk("sls", "unif", c(50,100,200,500), c(0.910,0.955,0.990,1.002)),
-  mk("gmm", "unif", c(50,100,200,500), c(0.951,0.985,1.002,1.006)),
-  mk("pmm3","unif", c(50,100,200,500), c(2.065,2.953,2.872,3.159)),
-  # Gaussian control: OLS/PMM2/SLS; cor on SLS
-  mk("ols", "gauss", c(50,100,200,500), c(1,1,1,1)),
-  mk("pmm2","gauss", c(50,100,200,500), c(0.931,0.991,0.989,0.983)),
-  mk("sls", "gauss", c(50,100,200,500), c(0.896,0.982,0.986,0.983),
-     cor = c(0.9958,0.9990,0.9999,1.0000))
-)
+h1 <- read.csv(file.path(ex, "h1_table_results.csv"))
+pl <- read.csv(file.path(ex, "pilot_pmm_sls_results.csv"))
+pl <- pl[pl$n <= 500, ]                       # Tables S5-S6 show n = 50..500
+d <- do.call(rbind, c(
+  lapply(split(h1, h1$err), function(h) rbind(
+    mk("ols",  h$err, h$n, 1),
+    mk("pmm2", h$err, h$n, h$RE_pmm2, th = h$inv_g2),
+    mk("sls",  h$err, h$n, h$RE_sls, cor = h$cor_p2_sls, th = h$inv_g2),
+    mk("gmm",  h$err, h$n, h$RE_gmm))),
+  list(with(pl[pl$err %in% c("unif", "gauss"), ],
+            mk(est, err, n, RE_vs_OLS,
+               cor = ifelse(est == "sls" & err == "gauss", cor_p2_sls, NA))))
+))
 
 # ---- Figure 1: H1 asymptotic equivalence (cor -> 1; RE(PMM2) ~ RE(SLS)) ----
 pdf(file.path(od, "fig1_h1_equivalence.pdf"), width = 9, height = 4)
@@ -97,5 +90,12 @@ for (i in seq_along(mm)) { s <- g[g$est==mm[i], ]; s <- s[order(s$n), ]
 abline(h = 1, col = "grey50", lty = 2)
 legend("bottomright", c("PMM2","SLS"), pch = c(19,20), bty = "n")
 dev.off()
+
+# ---- embed fonts: R's pdf() references Helvetica/Symbol without embedding them, and a
+# journal portal rejects a PDF with unembedded fonts (submission gate G4). Needs Ghostscript. ----
+for (f in c("fig1_h1_equivalence.pdf", "fig2_h2_reserve.pdf", "fig3_gaussian_control.pdf")) {
+  p <- file.path(od, f)
+  embedFonts(p, outfile = p, options = "-dPDFSETTINGS=/prepress")
+}
 
 cat("wrote fig1/fig2/fig3 to", od, "\n")

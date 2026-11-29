@@ -22,7 +22,9 @@ hb_ridge <- function(alpha, S, lam0 = 0.1){
   h <- tryCatch(as.numeric(solve(r$F + lam * diag(S), r$b)), error = function(z) NULL)
   list(h = h, b = r$b, F = r$F)
 }
-oracle_invg <- function(alpha, S){ r <- hb(alpha, S); 1/(alpha[2]*as.numeric(t(r$b)%*%solve(r$F)%*%r$b)) }
+# Asymptotic relative efficiency 1/g_S = sigma^2 b' F^{-1} b. (Until 2026-11-26 this returned
+# g_S itself, so the inv_g2/inv_g3 columns of feasible_s3.csv held g_S; AISM round-2 report.)
+oracle_invg <- function(alpha, S){ r <- hb(alpha, S); alpha[2]*as.numeric(t(r$b)%*%solve(r$F)%*%r$b) }
 pmm_newton <- function(x, h, alpha, S, iter = 50){
   if (is.null(h)) return(mean(x))
   n <- length(x); i <- 1:S; mu <- mean(x); mu0 <- mu; sdn <- sd(x)/sqrt(n)

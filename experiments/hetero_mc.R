@@ -1,22 +1,28 @@
 # Heteroskedasticity Monte Carlo for Proposition (Scope of the equivalence).
-# Demonstrates the two ways SLS (conditional weighting) and unconditional-body
-# PMM2 separate when Var(e|x) depends on x, exactly as the scope proposition predicts:
+# Shows how unconditional-body PMM2 behaves when Var(e|x) depends on x, against
+# OLS and two weighted-least-squares comparators (feasible and oracle WLS).
+# Neither comparator is optimal conditional SLS: WLS solves sum_i z_i e_i / v(x_i) = 0,
+# and under asymmetric errors the efficient conditional score also contains a
+# centered squared-residual term (Kim and Ma 2012, Theorem 2) that WLS omits.
+# Oracle WLS is optimal within the WLS family, not a ceiling for conditional SLS.
+# (Renamed 2026-11-26 after the AISM round-2 report: SLS_cond -> WLS_feasible.
+# The numbers are unchanged; only the label and these comments changed.)
 #
 #   Design A (symmetric errors, EFFICIENCY divergence):
 #     x symmetric so Cov(x, sigma^2(x)) = 0 -> all estimators stay consistent.
-#     Unconditional PMM2 and constant-weight SLS reduce to OLS; the conditional
-#     (oracle / variance-model) SLS reduces to WLS with weights 1/sigma^2(x) and
-#     is strictly more efficient.  -> RE(WLS) > 1, RE(PMM2_uncond) ~ 1.
+#     Unconditional PMM2 reduces to OLS for the slope; WLS with weights
+#     1/sigma^2(x) is more efficient.  -> RE(WLS) > 1, RE(PMM2_uncond) ~ 1.
+#     (Under conditional symmetry the efficient mean score reduces to WLS.)
 #
 #   Design B (asymmetric errors, CONSISTENCY divergence):
 #     sigma^2(x) monotone in x and x asymmetric so Cov(x, sigma^2(x)) != 0.
 #     The unconditional-body PMM2 slope estimating function has population mean
 #     h2 * Cov(x, sigma^2(x)) != 0 (h2 ∝ -kappa3 != 0), so PMM2_uncond is
-#     INCONSISTENT: its slope bias stays ~constant as n grows while OLS/SLS bias -> 0.
-#     SLS with a correct variance model sigma^2(x;tau) stays consistent.
+#     INCONSISTENT: its slope bias stays ~constant as n grows while the OLS and
+#     WLS biases -> 0.
 #
-# Self-contained base R. Seeded. By default writes a CSV next to this script
-# (the committed snapshot); re-runs overwrite raw/tmp/ when OUT is set.
+# Self-contained base R. Seeded. Run from the repository root; by default writes the
+# committed snapshot experiments/hetero_mc.csv, or $OUT when set.
 
 set.seed(20260608)
 
@@ -47,19 +53,18 @@ pmm2_uncond <- function(x, y, iter = 50) {
   b[2]
 }
 
-# Feasible conditional SLS, represented by its consistent & efficient core:
-# WLS with a fitted variance model sigma^2(x;tau) = exp(tau0 + tau1 x), refit once.
-# (Under symmetry this is the oracle SLS; under asymmetry the correct variance
-# model keeps the slope consistent -- the conditional construction the proposition
-# contrasts with the unconditional PMM body.)
-sls_cond <- function(x, y) {
+# Feasible WLS: weights from a working log-variance model
+# log e^2 ~ tau0 + tau1 x + tau2 x^2 fitted to OLS residuals. The exponentiated
+# fit is a working weight, not an estimate of Var(e|x) on its own scale; a common
+# multiplicative factor cancels in WLS weights. Not optimal conditional SLS.
+wls_feasible <- function(x, y) {
   fit0 <- lm(y ~ x); e <- resid(fit0)
   vm   <- lm(log(pmax(e^2, 1e-8)) ~ x + I(x^2))  # log-variance model (even + monotone)
   s2x  <- exp(fitted(vm))
   coef(lm(y ~ x, weights = 1/s2x))[2]
 }
 
-# Oracle WLS with the TRUE conditional variance (best case for conditional SLS).
+# Oracle WLS with the TRUE conditional variance (optimal within the WLS family).
 wls_oracle <- function(x, y, s2x) coef(lm(y ~ x, weights = 1/s2x))[2]
 
 ## ---- standardized asymmetric innovation (centered chi^2(3): mean 0, var 1) ---
@@ -70,7 +75,7 @@ rz_sym  <- function(n) rnorm(n)
 b0 <- 2; b1 <- 1.5
 run_cell <- function(n, design, M = 2000) {
   est <- matrix(NA_real_, M, 4)
-  colnames(est) <- c("OLS", "PMM2_uncond", "SLS_cond", "WLS_oracle")
+  colnames(est) <- c("OLS", "PMM2_uncond", "WLS_feasible", "WLS_oracle")
   for (m in 1:M) {
     if (design == "A") {                       # symmetric, Cov(x,s2(x))=0
       x   <- runif(n, -2.5, 2.5)               # symmetric design
@@ -83,7 +88,7 @@ run_cell <- function(n, design, M = 2000) {
     }
     y <- b0 + b1 * x + e
     est[m, ] <- c(ols_slope(x, y), pmm2_uncond(x, y),
-                  sls_cond(x, y), wls_oracle(x, y, s2x))
+                  wls_feasible(x, y), wls_oracle(x, y, s2x))
   }
   bias <- colMeans(est) - b1
   mse  <- colMeans((est - b1)^2)

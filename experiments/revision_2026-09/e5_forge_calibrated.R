@@ -10,7 +10,14 @@ source(file.path(dirname(sub("--file=", "", grep("--file=", commandArgs(), value
 args <- commandArgs(trailingOnly = TRUE)
 M  <- if (length(args) >= 1) as.integer(args[1]) else 2000L
 OUT <- Sys.getenv("OUT", "experiments/revision_2026-09/e5_forge_calibrated")
-D <- "/Users/docua/Project/datasets/store/forge-geothermal-drilling/data/Well_58-32_processed_pason_log.csv"
+# Data: Utah FORGE well 58-32 processed 1-ft Pason log, CC BY 4.0, from the Geothermal Data
+# Repository, "Utah FORGE: Drilling Data for Student Competition", doi:10.15121/1495411
+# (https://doi.org/10.15121/1495411), file Well_58-32_processed_pason_log.csv. Download it and
+# set FORGE_CSV to its path (default: data/ under the directory the script is run from).
+D <- Sys.getenv("FORGE_CSV", "data/Well_58-32_processed_pason_log.csv")
+if (!file.exists(D))
+  stop("FORGE log not found at '", D, "'. Download Well_58-32_processed_pason_log.csv from ",
+       "https://doi.org/10.15121/1495411 and set FORGE_CSV to its path.", call. = FALSE)
 
 w <- read.csv(D, check.names = FALSE)
 d <- data.frame(depth = w[["Depth(ft)"]], rop = w[["ROP(1 ft)"]], wob = w[["weight on bit (k-lbs)"]], rpm = w[["Rotary Speed (rpm)"]])
